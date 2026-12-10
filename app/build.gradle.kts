@@ -12,8 +12,8 @@ android {
         applicationId = "com.passvault.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     // The CI keeps one key in the repository's "signing" release, so version 1.1

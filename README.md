@@ -30,13 +30,20 @@ to organise by hand.
 
 ## Backups
 
-Settings → Save a backup writes the whole vault as one file. The file is sealed
-with a passphrase you type, so it opens on this phone, on a new phone, or after a
-factory reset: the passphrase, not the phone's keystore, is what opens it. Keep it
-somewhere you trust, and keep the passphrase somewhere else.
+Settings → Save a backup asks where the file goes first, then asks for a
+passphrase. The file is sealed with that passphrase, so it opens on this phone, on
+a new phone, or after a factory reset: the passphrase, not the phone's keystore, is
+what opens it. Keep it somewhere you trust, and keep the passphrase somewhere
+else.
 
-Settings → Restore a backup replaces everything on the phone with what is in the
-file. That is the way back if a phone is lost or a vault cannot be read.
+Settings → Restore a backup picks the file first and asks for the passphrase
+after. It replaces everything on the phone with what is in the file, which is the
+way back if a phone is lost or a vault cannot be read.
+
+## If something goes wrong
+
+A crash is written to the phone. Settings → **What went wrong** shows the last one
+word for word, ready to be selected and sent on, with a button to clear it.
 
 ## Updating without losing the vault
 
@@ -54,8 +61,9 @@ open; a Play Store upload would use a key of its own.
 
 ## Download
 
-Version 1.1 is on the [releases page](https://github.com/11catfish11/PassVault/releases/latest):
+Version 1.2 is on the [releases page](https://github.com/11catfish11/PassVault/releases/latest):
 download `app-release.apk`, open it on an Android phone, and allow the install.
+Version 1.1 stays there too, for a phone that still has it.
 
 A private repository keeps its releases to itself, so the repository has to be
 public for anyone else to reach that link: Settings → General → Danger Zone →
@@ -85,6 +93,7 @@ the debug one to the run as `PassVault-apk`, and publishes the release one as
 | `data/VaultStore.kt` | The AES/GCM file, its keystore key, and the versioned envelope |
 | `data/Backup.kt` | The passphrase-sealed backup file |
 | `data/Preferences.kt` | The settings and their values |
+| `data/CrashLog.kt` | The last crash, written down for Settings to show |
 | `ui/VaultViewModel.kt` | The list, the search, the stars, the backups, the writes |
 | `ui/VaultScreen.kt` | The header, the search field, the chips and the rows |
 | `ui/ItemSheet.kt` | The detail sheet, the editor and the password suggestion |

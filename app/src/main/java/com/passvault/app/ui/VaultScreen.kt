@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -307,6 +308,7 @@ private fun VaultList(
             items(section.items, key = { it.id }) { item ->
                 ItemRow(
                     item = item,
+                    showCategory = category == null,
                     onClick = { onOpen(item) },
                     onCopy = { onCopy("Password", item.password) },
                 )
@@ -345,7 +347,12 @@ private fun SectionHeader(category: Category, count: Int) {
 }
 
 @Composable
-private fun ItemRow(item: VaultItem, onClick: () -> Unit, onCopy: () -> Unit) {
+private fun ItemRow(
+    item: VaultItem,
+    showCategory: Boolean,
+    onClick: () -> Unit,
+    onCopy: () -> Unit,
+) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
@@ -358,8 +365,8 @@ private fun ItemRow(item: VaultItem, onClick: () -> Unit, onCopy: () -> Unit) {
             modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CategoryBadge(item.category, size = 40.dp)
-            Spacer(Modifier.width(12.dp))
+            CategoryTile(item.category, size = 42.dp)
+            Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -380,9 +387,13 @@ private fun ItemRow(item: VaultItem, onClick: () -> Unit, onCopy: () -> Unit) {
                         )
                     }
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
-                    text = item.subtitle,
+                    text = if (showCategory) {
+                        "${item.subtitle} · ${item.category.label}"
+                    } else {
+                        item.subtitle
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -422,6 +433,24 @@ fun CategoryBadge(category: Category, size: Dp) {
             imageVector = category.icon,
             contentDescription = null,
             modifier = Modifier.size(size * 0.5f),
+            tint = category.accent,
+        )
+    }
+}
+
+@Composable
+private fun CategoryTile(category: Category, size: Dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(12.dp))
+            .background(category.accent.copy(alpha = 0.16f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = category.icon,
+            contentDescription = null,
+            modifier = Modifier.size(size * 0.48f),
             tint = category.accent,
         )
     }

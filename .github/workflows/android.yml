@@ -65,12 +65,12 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Publish version 1.1
+      - name: Publish version 1.2
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1
-          name: PassVault 1.1
+          tag_name: v1.2
+          name: PassVault 1.2
           body: |
             Download `app-release.apk` and open it on the phone to install.
 
@@ -78,17 +78,20 @@ jobs:
             so a new version installs over the old one and the logins stay. Do not
             uninstall the old app first; that would remove them.
 
-            New in 1.1:
-            - A Settings screen: theme, how long the vault stays open after you
-              leave, when the clipboard is cleared, and the length of a suggested
-              password.
-            - Backups: save the whole vault as one file sealed with your own
-              passphrase, and restore it on this phone or on a new one.
-            - Starred logins, with a Starred filter beside the folders.
-            - The order of the list: by folder, by last change, or A to Z.
-            - A vault file that names its own version, so this release reads a
-              vault saved by 1.0 and later releases can migrate it.
-            - A redrawn launcher icon, with a themed-icon layer on Android 13.
-            - Screenshots and the recent-apps picture are blocked.
+            Fixed in 1.2:
+            - The backup no longer crashes. The file is picked first and the
+              passphrase asked afterwards, so nothing has to survive the phone's
+              own file picker, and a picker that cannot open says so instead of
+              closing the app.
+            - Restoring refuses a file that is not a backup, and a file too big to
+              be one, with a plain message.
+            - A crash is now written down on the phone, and Settings shows it
+              under "What went wrong" so the words can be sent on.
+
+            Changed in 1.2:
+            - Every row carries the folder it was filed in, and the folder tile is
+              a rounded square.
+            - The list says what it looked for when nothing matches, and the empty
+              vault explains itself better.
           files: app/build/outputs/apk/release/*.apk
           fail_on_unmatched_files: true

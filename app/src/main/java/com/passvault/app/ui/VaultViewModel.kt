@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.util.UUID
 import javax.crypto.AEADBadTagException
 
@@ -220,7 +221,21 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val stream = getApplication<Application>().contentResolver.openInputStream(uri)
                     ?: return@withContext BackupResult.Failed("That file can't be read")
-                val text = stream.use { it.readBytes().toString(Charsets.UTF_8) }
+                val text = stream.use { input ->
+                    val buffer = ByteArrayOutputStream()
+                    val chunk = ByteArray(64 * 1024)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(chunk)
+                        if (read < 0) break
+                        total += read
+                        if (total > MAX_BACKUP_BYTES) {
+                            return@withContext BackupResult.Failed("That file is too big to be a backup")
+                        }
+                        buffer.write(chunk, 0, read)
+                    }
+                    buffer.toString("UTF-8")
+                }
                 val items = Backup.unseal(text, passphrase)
                 write(items)
                 BackupResult.Done(items.size)
@@ -242,5 +257,10 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val next = change(_settings.value)
         _settings.value = next
         preferences.write(next)
+    }
+
+    private companion object {
+        /** A backup of a password list is small; anything this size is a wrong file. */
+        const val MAX_BACKUP_BYTES = 4 * 1024 * 1024
     }
 }

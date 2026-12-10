@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -57,10 +58,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.passvault.app.BuildConfig
+import com.passvault.app.data.CrashLog
 import com.passvault.app.data.Settings
 import com.passvault.app.data.SortOrder
 import com.passvault.app.data.ThemeMode
@@ -91,39 +95,45 @@ fun SettingsScreen(
     onErase: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var action by remember { mutableStateOf<Action?>(null) }
-    var pending by remember { mutableStateOf<CharArray?>(null) }
+    val context = LocalContext.current
+    val crashLog = remember(context) { CrashLog(context) }
+    var crash by remember { mutableStateOf(crashLog.read()) }
+
+    // The file is picked first and the passphrase asked after, so nothing has to
+    // be held while the phone's own file picker is in front of the app.
+    var picked by remember { mutableStateOf<Uri?>(null) }
+    var asking by remember { mutableStateOf<Action?>(null) }
     var erasing by remember { mutableStateOf(false) }
 
-    val writeBackup = rememberLauncherForActivityResult(
+    val createFile = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
-        val passphrase = pending
-        pending = null
-        if (uri == null || passphrase == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val message = when (val result = onBackup(uri, passphrase)) {
-                is BackupResult.Done -> "Backup saved · ${result.count} logins"
-                BackupResult.WrongPassphrase -> "That passphrase does not lock a backup"
-                is BackupResult.Failed -> result.reason
-            }
-            snackbarHostState.showSnackbar(message)
+        if (uri != null) {
+            picked = uri
+            asking = Action.Save
         }
     }
 
-    val readBackup = rememberLauncherForActivityResult(
+    val readFile = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        val passphrase = pending
-        pending = null
-        if (uri == null || passphrase == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val message = when (val result = onRestore(uri, passphrase)) {
-                is BackupResult.Done -> "Restored ${result.count} logins"
-                BackupResult.WrongPassphrase -> "That passphrase does not open this backup"
-                is BackupResult.Failed -> result.reason
+        if (uri != null) {
+            picked = uri
+            asking = Action.Restore
+        }
+    }
+
+    fun start(action: Action) {
+        val opened = runCatching {
+            when (action) {
+                Action.Save -> createFile.launch("PassVault-${stamp()}.backup")
+                Action.Restore -> readFile.launch(arrayOf("*/*"))
             }
-            snackbarHostState.showSnackbar(message)
+        }
+        if (opened.isFailure) {
+            scope.launch {
+                snackbarHostState.showSnackbar("This phone has no file picker to open")
+            }
         }
     }
 
@@ -165,7 +175,7 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Spacer(Modifier.height(8.dp))
-                        TextButton(onClick = { action = Action.Restore }) {
+                        TextButton(onClick = { start(Action.Restore) }) {
                             Text("Restore a backup")
                         }
                     }
@@ -231,7 +241,7 @@ fun SettingsScreen(
                     0L -> "Never yet · a file you can keep anywhere"
                     else -> "Last on " + SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(Date(last))
                 },
-                onClick = { action = Action.Save },
+                onClick = { start(Action.Save) },
             )
         }
         item {
@@ -239,7 +249,7 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Restore,
                 title = "Restore a backup",
                 value = "Replaces every login on this phone",
-                onClick = { action = Action.Restore },
+                onClick = { start(Action.Restore) },
             )
         }
 
@@ -270,6 +280,44 @@ fun SettingsScreen(
             )
         }
 
+        crash?.let { trace ->
+            item { GroupTitle("What went wrong") }
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "The last crash, word for word",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        SelectionContainer {
+                            Text(
+                                text = trace.take(1500),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(
+                            onClick = {
+                                crashLog.clear()
+                                crash = null
+                            },
+                        ) {
+                            Text("Clear it")
+                        }
+                    }
+                }
+            }
+        }
+
         item { GroupTitle("Danger zone") }
         item {
             SettingRow(
@@ -282,16 +330,32 @@ fun SettingsScreen(
         }
     }
 
-    action?.let { chosen ->
+    asking?.let { chosen ->
         PassphraseDialog(
             saving = chosen == Action.Save,
-            onDismiss = { action = null },
+            onDismiss = { asking = null },
             onConfirm = { passphrase ->
-                action = null
-                pending = passphrase
-                when (chosen) {
-                    Action.Save -> writeBackup.launch("PassVault-${stamp()}.backup")
-                    Action.Restore -> readBackup.launch(arrayOf("*/*"))
+                asking = null
+                val uri = picked
+                if (uri == null) {
+                    return@PassphraseDialog
+                }
+                scope.launch {
+                    val result = when (chosen) {
+                        Action.Save -> onBackup(uri, passphrase)
+                        Action.Restore -> onRestore(uri, passphrase)
+                    }
+                    val message = when {
+                        result is BackupResult.Done && chosen == Action.Save ->
+                            "Backup saved · ${result.count} logins"
+                        result is BackupResult.Done ->
+                            "Restored ${result.count} logins"
+                        result is BackupResult.WrongPassphrase ->
+                            "That passphrase does not open this backup"
+                        result is BackupResult.Failed -> result.reason
+                        else -> "Done"
+                    }
+                    snackbarHostState.showSnackbar(message)
                 }
             },
         )
