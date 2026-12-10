@@ -20,12 +20,18 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -38,6 +44,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,14 +56,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.passvault.app.data.Category
+import com.passvault.app.data.SortOrder
 import com.passvault.app.data.VaultItem
 
 @Composable
 fun VaultScreen(
     state: VaultState,
+    sort: SortOrder,
     modifier: Modifier = Modifier,
     onSearch: (String) -> Unit,
     onFilter: (Category?) -> Unit,
+    onStarredOnly: (Boolean) -> Unit,
+    onSort: (SortOrder) -> Unit,
     onAdd: () -> Unit,
     onOpen: (VaultItem) -> Unit,
     onCopy: (label: String, value: String) -> Unit,
@@ -67,6 +81,9 @@ fun VaultScreen(
     Column(modifier = modifier.fillMaxSize()) {
         Header(
             saved = state.items.size,
+            starred = state.starred,
+            sort = sort,
+            onSort = onSort,
             onLock = onLock,
         )
 
@@ -93,11 +110,14 @@ fun VaultScreen(
             shape = CircleShape,
         )
 
-        FolderRow(
+        FilterRow(
             folders = state.foldersInUse,
             selected = filter,
+            starredOnly = state.starredOnly,
+            starred = state.starred,
             countOf = state::countOf,
             onFilter = onFilter,
+            onStarredOnly = onStarredOnly,
         )
 
         Box(modifier = Modifier.weight(1f)) {
@@ -110,14 +130,16 @@ fun VaultScreen(
 
                 state.filtered.isEmpty() -> NoMatches(
                     query = state.search,
+                    starredOnly = state.starredOnly,
                     onClear = {
                         onSearch("")
                         onFilter(null)
+                        onStarredOnly(false)
                     },
                 )
 
                 else -> VaultList(
-                    sections = state.sections,
+                    sections = state.sections(sort),
                     onOpen = onOpen,
                     onCopy = onCopy,
                 )
@@ -127,13 +149,13 @@ fun VaultScreen(
 }
 
 @Composable
-private fun Header(saved: Int, onLock: () -> Unit) {
-    val summary = when (saved) {
-        0 -> "Add one and it files itself"
-        1 -> "1 password · filed automatically"
-        else -> "$saved passwords · filed automatically"
-    }
-
+private fun Header(
+    saved: Int,
+    starred: Int,
+    sort: SortOrder,
+    onSort: (SortOrder) -> Unit,
+    onLock: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -143,11 +165,12 @@ private fun Header(saved: Int, onLock: () -> Unit) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = "Vault", style = MaterialTheme.typography.headlineMedium)
             Text(
-                text = summary,
+                text = summaryOf(saved, starred),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        SortButton(sort = sort, onSort = onSort)
         IconButton(onClick = onLock, modifier = Modifier.size(48.dp)) {
             Icon(
                 imageVector = Icons.Rounded.Lock,
@@ -159,12 +182,59 @@ private fun Header(saved: Int, onLock: () -> Unit) {
     }
 }
 
+private fun summaryOf(saved: Int, starred: Int): String = when {
+    saved == 0 -> "Add one and it files itself"
+    saved == 1 -> "1 login · filed automatically"
+    starred == 0 -> "$saved logins · filed automatically"
+    else -> "$saved logins · $starred starred"
+}
+
 @Composable
-private fun FolderRow(
+private fun SortButton(sort: SortOrder, onSort: (SortOrder) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp)) {
+            Icon(
+                imageVector = Icons.Rounded.Sort,
+                contentDescription = "Sort: ${sort.label}",
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            SortOrder.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    onClick = {
+                        onSort(option)
+                        open = false
+                    },
+                    trailingIcon = {
+                        if (option == sort) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterRow(
     folders: List<Category>,
     selected: Category?,
+    starredOnly: Boolean,
+    starred: Int,
     countOf: (Category) -> Int,
     onFilter: (Category?) -> Unit,
+    onStarredOnly: (Boolean) -> Unit,
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
@@ -172,9 +242,31 @@ private fun FolderRow(
     ) {
         item(key = "all") {
             FilterChip(
-                selected = selected == null,
-                onClick = { onFilter(null) },
+                selected = selected == null && !starredOnly,
+                onClick = {
+                    onFilter(null)
+                    onStarredOnly(false)
+                },
                 label = { Text("All") },
+            )
+        }
+        item(key = "starred") {
+            FilterChip(
+                selected = starredOnly,
+                onClick = { onStarredOnly(!starredOnly) },
+                label = { Text(if (starred > 0) "Starred $starred" else "Starred") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (starredOnly) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = null,
+                        modifier = Modifier.size(FilterChipDefaults.IconSize),
+                        tint = if (starredOnly) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                },
             )
         }
         items(folders, key = { it.name }) { category ->
@@ -206,8 +298,11 @@ private fun VaultList(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 120.dp),
     ) {
         sections.forEach { section ->
-            item(key = "section-${section.category.name}") {
-                SectionHeader(section)
+            val category = section.category
+            if (category != null) {
+                item(key = "section-${category.name}") {
+                    SectionHeader(category = category, count = section.items.size)
+                }
             }
             items(section.items, key = { it.id }) { item ->
                 ItemRow(
@@ -221,7 +316,7 @@ private fun VaultList(
 }
 
 @Composable
-private fun SectionHeader(section: CategorySection) {
+private fun SectionHeader(category: Category, count: Int) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -232,17 +327,17 @@ private fun SectionHeader(section: CategorySection) {
             modifier = Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(section.category.accent),
+                .background(category.accent),
         )
         Spacer(Modifier.width(9.dp))
         Text(
-            text = section.category.label,
+            text = category.label,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            text = section.items.size.toString(),
+            text = count.toString(),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
         )
@@ -263,16 +358,28 @@ private fun ItemRow(item: VaultItem, onClick: () -> Unit, onCopy: () -> Unit) {
             modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CategoryBadge(item.category, size = 38.dp)
+            CategoryBadge(item.category, size = 40.dp)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.title.ifBlank { "Untitled" },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = item.title.ifBlank { "Untitled" },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (item.favorite) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = "Starred",
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = item.subtitle,
@@ -364,7 +471,7 @@ private fun EmptyVault(onAdd: () -> Unit) {
 }
 
 @Composable
-private fun NoMatches(query: String, onClear: () -> Unit) {
+private fun NoMatches(query: String, starredOnly: Boolean, onClear: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -373,20 +480,28 @@ private fun NoMatches(query: String, onClear: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = "Nothing matches “$query”",
+            text = when {
+                query.isNotEmpty() -> "Nothing matches “$query”"
+                starredOnly -> "Nothing starred yet"
+                else -> "Nothing here"
+            },
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Search looks at titles, usernames, sites, notes and categories.",
+            text = if (starredOnly) {
+                "Open a login and tap the star to keep it here."
+            } else {
+                "Search looks at titles, usernames, sites, notes and categories."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = onClear) {
-            Text("Clear search")
+            Text("Show everything")
         }
     }
 }
@@ -402,7 +517,7 @@ private fun UnreadableNote() {
             .padding(horizontal = 20.dp, vertical = 4.dp),
     ) {
         Text(
-            text = "This phone can't open the vault saved before. A key kept in the phone doesn't survive a factory reset or a restore onto a new device.",
+            text = "This phone can't open the vault saved before. Restore a backup, or start again, from Settings.",
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(12.dp),
         )

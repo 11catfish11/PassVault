@@ -1,24 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Shackle -->
-    <path
-        android:pathData="M43,61 L43,51 A11,11 0 0,1 65,51 L65,61"
-        android:strokeColor="#6FE3B0"
-        android:strokeWidth="5"
-        android:strokeLineCap="round" />
+    <!-- Shield, filling the safe zone so the icon reads at home-screen size. -->
+    <path android:pathData="M54,24 L76,32 L76,54 C76,67 67,77 54,84 C41,77 32,67 32,54 L32,32 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="40"
+                android:startY="24"
+                android:endX="70"
+                android:endY="84"
+                android:startColor="#A6F7D4"
+                android:endColor="#3FBF91" />
+        </aapt:attr>
+    </path>
 
-    <!-- Body -->
+    <!-- A hair of light along the edge, so it sits above the ground. -->
     <path
-        android:pathData="M37,60 L71,60 A5,5 0 0,1 76,65 L76,79 A5,5 0 0,1 71,84 L37,84 A5,5 0 0,1 32,79 L32,65 A5,5 0 0,1 37,60 Z"
-        android:fillColor="#6FE3B0" />
+        android:pathData="M54,24 L76,32 L76,54 C76,67 67,77 54,84 C41,77 32,67 32,54 L32,32 Z"
+        android:strokeColor="#E7FFF4"
+        android:strokeWidth="1.6"
+        android:strokeAlpha="0.55" />
 
     <!-- Keyhole -->
     <path
-        android:pathData="M54,67.5 A3.5,3.5 0 0,1 55.8,74.0 L55.8,77.6 A1.8,1.8 0 0,1 52.2,77.6 L52.2,74.0 A3.5,3.5 0 0,1 54,67.5 Z"
-        android:fillColor="#0A1512" />
+        android:pathData="M48,47.5 A6,6 0 1,1 60,47.5 A6,6 0 1,1 48,47.5 Z"
+        android:fillColor="#052019" />
+    <path
+        android:pathData="M51.7,51.5 L56.3,51.5 L55.4,61.8 L52.6,61.8 Z"
+        android:fillColor="#052019" />
 </vector>

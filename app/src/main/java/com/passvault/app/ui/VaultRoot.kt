@@ -2,6 +2,7 @@ package com.passvault.app.ui
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.SystemClock
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
@@ -19,11 +20,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -55,31 +59,64 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.passvault.app.data.VaultItem
+import com.passvault.app.ui.theme.PassVaultTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private enum class Destination { Vault, Settings }
+
 /**
- * Holds the three pieces the app is made of: the lock, the list, and whichever
- * sheet is open over it. Copying always goes through [copy], so every password put
- * on the clipboard is taken back off it again.
+ * The whole app: the theme the settings ask for, the lock, the two screens, and
+ * whichever sheet is open over them. Copying always goes through [copy], so every
+ * password put on the clipboard is taken back off it again.
  */
 @Composable
 fun VaultRoot(viewModel: VaultViewModel = viewModel()) {
     val state by viewModel.state.collectAsState()
+    val settings by viewModel.settings.collectAsState()
     val locked by viewModel.locked.collectAsState()
 
+    PassVaultTheme(mode = settings.theme) {
+        if (locked) {
+            LockScreen(onUnlock = viewModel::unlock)
+        } else {
+            UnlockedRoot(
+                viewModel = viewModel,
+                state = state,
+                settings = settings,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnlockedRoot(
+    viewModel: VaultViewModel,
+    state: VaultState,
+    settings: com.passvault.app.data.Settings,
+) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
 
+    var destination by remember { mutableStateOf(Destination.Vault) }
     var editor by remember { mutableStateOf<VaultItem?>(null) }
     var detail by remember { mutableStateOf<VaultItem?>(null) }
     var pendingDelete by remember { mutableStateOf<VaultItem?>(null) }
 
     val owner = LocalLifecycleOwner.current
-    DisposableEffect(owner) {
+    var leftAt by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+
+    DisposableEffect(owner, settings.autoLockSeconds) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) viewModel.lock()
+            when (event) {
+                Lifecycle.Event.ON_STOP -> leftAt = SystemClock.elapsedRealtime()
+                Lifecycle.Event.ON_START -> {
+                    val away = SystemClock.elapsedRealtime() - leftAt
+                    if (away >= settings.autoLockSeconds * 1000L) viewModel.lock()
+                }
+                else -> Unit
+            }
         }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
@@ -88,56 +125,106 @@ fun VaultRoot(viewModel: VaultViewModel = viewModel()) {
     fun copy(label: String, value: String) {
         if (value.isEmpty()) return
         clipboard.setText(AnnotatedString(value))
+        val seconds = settings.clipboardSeconds
         scope.launch {
-            snackbarHostState.showSnackbar("$label copied — taken back in 30 seconds")
+            snackbarHostState.showSnackbar(
+                if (seconds > 0) {
+                    "$label copied · taken back in ${seconds}s"
+                } else {
+                    "$label copied"
+                },
+            )
         }
-        scope.launch {
-            delay(30_000)
-            if (clipboard.getText()?.text == value) {
-                clipboard.setText(AnnotatedString(""))
+        if (seconds > 0) {
+            scope.launch {
+                delay(seconds * 1000L)
+                if (clipboard.getText()?.text == value) {
+                    clipboard.setText(AnnotatedString(""))
+                }
             }
         }
-    }
-
-    if (locked) {
-        LockScreen(onUnlock = viewModel::unlock)
-        return
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = destination == Destination.Vault,
+                    onClick = { destination = Destination.Vault },
+                    icon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                    label = { Text("Vault") },
+                )
+                NavigationBarItem(
+                    selected = destination == Destination.Settings,
+                    onClick = { destination = Destination.Settings },
+                    icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                    label = { Text("Settings") },
+                )
+            }
+        },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { editor = viewModel.draft() },
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text("New password") },
-            )
+            if (destination == Destination.Vault) {
+                ExtendedFloatingActionButton(
+                    onClick = { editor = viewModel.draft() },
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                    text = { Text("New login") },
+                )
+            }
         },
     ) { inner ->
-        VaultScreen(
-            state = state,
-            modifier = Modifier.padding(inner),
-            onSearch = viewModel::search,
-            onFilter = viewModel::filter,
-            onAdd = { editor = viewModel.draft() },
-            onOpen = { detail = it },
-            onCopy = ::copy,
-            onLock = viewModel::lock,
-        )
+        when (destination) {
+            Destination.Vault -> VaultScreen(
+                state = state,
+                sort = settings.sort,
+                modifier = Modifier.padding(inner),
+                onSearch = viewModel::search,
+                onFilter = viewModel::filter,
+                onStarredOnly = viewModel::starredOnly,
+                onSort = viewModel::setSort,
+                onAdd = { editor = viewModel.draft() },
+                onOpen = { detail = it },
+                onCopy = ::copy,
+                onLock = viewModel::lock,
+            )
+
+            Destination.Settings -> SettingsScreen(
+                settings = settings,
+                logins = state.items.size,
+                starred = state.starred,
+                bytes = viewModel.sizeBytes(),
+                unreadable = state.unreadable,
+                modifier = Modifier.padding(inner),
+                snackbarHostState = snackbarHostState,
+                onTheme = viewModel::setTheme,
+                onSort = viewModel::setSort,
+                onAutoLock = viewModel::setAutoLock,
+                onClipboard = viewModel::setClipboard,
+                onDefaultLength = viewModel::setDefaultLength,
+                onBackup = viewModel::saveBackup,
+                onRestore = viewModel::loadBackup,
+                onErase = {
+                    viewModel.eraseAll()
+                    editor = null
+                    detail = null
+                },
+            )
+        }
     }
 
     editor?.let { draft ->
         EditorSheet(
             existing = draft,
             isNew = viewModel.isNew(draft),
+            defaultLength = settings.defaultLength,
             onDismiss = { editor = null },
             onSave = { saved ->
                 val category = viewModel.save(saved)
                 editor = null
                 detail = null
                 scope.launch {
-                    snackbarHostState.showSnackbar("Saved in ${category.label}")
+                    snackbarHostState.showSnackbar("Filed in ${category.label}")
                 }
             },
         )
@@ -154,6 +241,7 @@ fun VaultRoot(viewModel: VaultViewModel = viewModel()) {
                     editor = current
                 },
                 onDelete = { pendingDelete = current },
+                onToggleStar = { viewModel.toggleStar(current.id) },
                 onCopy = ::copy,
             )
         }
@@ -228,7 +316,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
             )
             val info = BiometricPrompt.PromptInfo.Builder()
                 .setTitle("Unlock PassVault")
-                .setSubtitle("Confirm it's you to open your passwords")
+                .setSubtitle("Confirm it's you to open your logins")
                 .setAllowedAuthenticators(allowed)
                 .build()
             prompt.authenticate(info)
@@ -264,7 +352,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
             Text("PassVault", style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Your passwords stay on this phone, sealed with a key it keeps.",
+                text = "Your logins stay on this phone, sealed with a key it keeps.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

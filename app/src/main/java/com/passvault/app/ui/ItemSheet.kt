@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AssistChip
@@ -75,6 +77,7 @@ fun DetailSheet(
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onToggleStar: () -> Unit,
     onCopy: (label: String, value: String) -> Unit,
 ) {
     var revealed by remember { mutableStateOf(false) }
@@ -107,6 +110,21 @@ fun DetailSheet(
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onToggleStar, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = if (item.favorite) {
+                            Icons.Rounded.Star
+                        } else {
+                            Icons.Rounded.StarBorder
+                        },
+                        contentDescription = if (item.favorite) "Remove the star" else "Star this login",
+                        tint = if (item.favorite) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
             }
@@ -217,6 +235,7 @@ fun DetailSheet(
 fun EditorSheet(
     existing: VaultItem,
     isNew: Boolean,
+    defaultLength: Int,
     onDismiss: () -> Unit,
     onSave: (VaultItem) -> Unit,
 ) {
@@ -342,6 +361,7 @@ fun EditorSheet(
             if (suggesting) {
                 Spacer(Modifier.height(10.dp))
                 PasswordSuggestion(
+                    startLength = defaultLength,
                     onUse = {
                         password = it
                         revealed = true
@@ -478,8 +498,8 @@ private fun CategoryPicker(
 }
 
 @Composable
-private fun PasswordSuggestion(onUse: (String) -> Unit) {
-    var length by remember { mutableStateOf(Passwords.suggestedLength().toFloat()) }
+private fun PasswordSuggestion(startLength: Int, onUse: (String) -> Unit) {
+    var length by remember { mutableStateOf(startLength.toFloat()) }
     var upper by remember { mutableStateOf(true) }
     var digits by remember { mutableStateOf(true) }
     var symbols by remember { mutableStateOf(true) }

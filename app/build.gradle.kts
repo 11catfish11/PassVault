@@ -12,16 +12,30 @@ android {
         applicationId = "com.passvault.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+    }
+
+    // The CI keeps one key in the repository's "signing" release, so version 1.1
+    // installs over 1.1 and the vault on the phone is left alone. Without that
+    // file the build still works and falls back to the debug key.
+    val signingKey = rootProject.file("keystore/passvault.jks")
+
+    signingConfigs {
+        if (signingKey.exists()) {
+            create("release") {
+                storeFile = signingKey
+                storePassword = "passvault"
+                keyAlias = "passvault"
+                keyPassword = "passvault"
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so the APK installs straight from the
-            // releases page. Play Store upload would want a key of its own.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -40,6 +54,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.passvault.app.data.ThemeMode
 
 /** Jade on ink: a vault read in a dark room, with a real light scheme for daylight. */
 private val DarkScheme = darkColorScheme(
@@ -155,9 +156,14 @@ private val VaultShapes = Shapes(
 
 @Composable
 fun PassVaultTheme(
-    dark: Boolean = isSystemInDarkTheme(),
+    mode: ThemeMode = ThemeMode.System,
     content: @Composable () -> Unit,
 ) {
+    val dark = when (mode) {
+        ThemeMode.System -> isSystemInDarkTheme()
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
     MaterialTheme(
         colorScheme = if (dark) DarkScheme else LightScheme,
         typography = VaultTypography,

@@ -15,6 +15,7 @@ data class VaultItem(
     val notes: String = "",
     val category: Category = Category.Other,
     val automatic: Boolean = true,
+    val favorite: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 ) {

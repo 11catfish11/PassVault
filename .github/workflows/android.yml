@@ -23,6 +23,36 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Fetch the signing key
+        id: signing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          mkdir -p keystore
+          if gh release view signing >/dev/null 2>&1; then
+            gh release download signing --pattern passvault.jks --dir keystore
+            test -f keystore/passvault.jks
+          else
+            keytool -genkeypair \
+              -keystore keystore/passvault.jks \
+              -alias passvault \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass passvault -keypass passvault \
+              -dname "CN=PassVault"
+            echo "created=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Keep the signing key
+        if: steps.signing.outputs.created == 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create signing \
+            --title "Signing key" \
+            --notes "The key behind every PassVault build, not an app version. One key means a new version installs over the old one and the vault on the phone stays." \
+            keystore/passvault.jks
+
       - name: Build the APKs
         run: |
           chmod +x ./gradlew
@@ -35,26 +65,30 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Publish version 1.0
+      - name: Publish version 1.1
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0
-          name: PassVault 1.0
+          tag_name: v1.1
+          name: PassVault 1.1
           body: |
-            The Android app, first version.
+            Download `app-release.apk` and open it on the phone to install.
 
-            Download `app-release.apk` below and open it on the phone to install.
-            Android asks once for permission to install from this browser.
+            **Updating keeps the vault.** Every build is signed with the same key,
+            so a new version installs over the old one and the logins stay. Do not
+            uninstall the old app first; that would remove them.
 
-            - Logins file themselves into a category, read from the site, the
-              title, the username and the notes.
-            - The vault is one AES/GCM file sealed with a key in the phone's
-              keystore, with Android backup turned off for the app.
-            - Opens with fingerprint, face, PIN or pattern, and re-locks when the
-              app leaves the foreground.
-            - One-tap copy, taken back off the clipboard after 30 seconds.
-            - Password suggestions with a length slider and character switches.
-            - Search across titles, usernames, sites, notes and categories.
+            New in 1.1:
+            - A Settings screen: theme, how long the vault stays open after you
+              leave, when the clipboard is cleared, and the length of a suggested
+              password.
+            - Backups: save the whole vault as one file sealed with your own
+              passphrase, and restore it on this phone or on a new one.
+            - Starred logins, with a Starred filter beside the folders.
+            - The order of the list: by folder, by last change, or A to Z.
+            - A vault file that names its own version, so this release reads a
+              vault saved by 1.0 and later releases can migrate it.
+            - A redrawn launcher icon, with a themed-icon layer on Android 13.
+            - Screenshots and the recent-apps picture are blocked.
           files: app/build/outputs/apk/release/*.apk
           fail_on_unmatched_files: true
