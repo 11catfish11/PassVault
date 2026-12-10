@@ -1,10 +1,13 @@
-name: Build APK
+name: Build and release
 
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -20,14 +23,38 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build the debug APK
+      - name: Build the APKs
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug assembleRelease --stacktrace
 
-      - name: Keep the APK
+      - name: Keep the debug APK
         uses: actions/upload-artifact@v4
         with:
           name: PassVault-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish version 1.0
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0
+          name: PassVault 1.0
+          body: |
+            The Android app, first version.
+
+            Download `app-release.apk` below and open it on the phone to install.
+            Android asks once for permission to install from this browser.
+
+            - Logins file themselves into a category, read from the site, the
+              title, the username and the notes.
+            - The vault is one AES/GCM file sealed with a key in the phone's
+              keystore, with Android backup turned off for the app.
+            - Opens with fingerprint, face, PIN or pattern, and re-locks when the
+              app leaves the foreground.
+            - One-tap copy, taken back off the clipboard after 30 seconds.
+            - Password suggestions with a length slider and character switches.
+            - Search across titles, usernames, sites, notes and categories.
+          files: app/build/outputs/apk/release/*.apk
+          fail_on_unmatched_files: true

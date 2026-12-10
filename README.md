@@ -21,6 +21,17 @@ to organise by hand.
   and symbol switches, plus a strength estimate on whatever you type.
 - **Search across everything** — titles, usernames, sites, notes and category names.
 
+## Download
+
+Version 1.0 is on the [releases page](https://github.com/11catfish11/PassVault/releases/latest):
+download `app-release.apk`, open it on an Android phone, and allow the install.
+Those builds are signed with the debug key, which is enough to install the app by
+hand and not what a Play Store upload would use.
+
+A private repository keeps its releases to itself, so the repository has to be public
+for anyone else to reach that link: Settings → General → Danger Zone → Change
+visibility → Make public.
+
 ## Build
 
 ```sh
@@ -31,10 +42,9 @@ The APK appears at `app/build/outputs/apk/debug/app-debug.apk`. Open the project
 folder in Android Studio if you prefer; nothing outside the standard Android
 toolchain is needed.
 
-`.github/workflows/android.yml` builds the same APK on GitHub Actions and attaches
-it to the run as `PassVault-apk`, so a build is possible without a local SDK
-install: push the repository, open the Actions tab, download the artifact, and
-install it on the phone.
+`.github/workflows/android.yml` builds the debug and the release APK on GitHub
+Actions, attaches the debug one to the run as `PassVault-apk`, and publishes the
+release one as `app-release.apk` on the v1.0 release.
 
 ## Layout
 
