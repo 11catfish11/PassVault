@@ -3,6 +3,7 @@
 package com.passvault.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -300,18 +302,35 @@ private fun VaultList(
     ) {
         sections.forEach { section ->
             val category = section.category
-            if (category != null) {
-                item(key = "section-${category.name}") {
-                    SectionHeader(category = category, count = section.items.size)
+            item(key = "group-${category?.name ?: "flat"}") {
+                Column {
+                    if (category != null) {
+                        SectionHeader(category = category, count = section.items.size)
+                    }
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column {
+                            section.items.forEachIndexed { index, item ->
+                                if (index > 0) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 68.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                    )
+                                }
+                                ItemRow(
+                                    item = item,
+                                    showCategory = category == null,
+                                    onClick = { onOpen(item) },
+                                    onCopy = { onCopy("Password", item.password) },
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
                 }
-            }
-            items(section.items, key = { it.id }) { item ->
-                ItemRow(
-                    item = item,
-                    showCategory = category == null,
-                    onClick = { onOpen(item) },
-                    onCopy = { onCopy("Password", item.password) },
-                )
             }
         }
     }
@@ -353,69 +372,63 @@ private fun ItemRow(
     onClick: () -> Unit,
     onCopy: () -> Unit,
 ) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp),
+            .clickable(onClick = onClick)
+            .padding(start = 12.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CategoryTile(item.category, size = 42.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = item.title.ifBlank { "Untitled" },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (item.favorite) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.Star,
-                            contentDescription = "Starred",
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(3.dp))
+        CategoryTile(item.category, size = 42.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = if (showCategory) {
-                        "${item.subtitle} · ${item.category.label}"
-                    } else {
-                        item.subtitle
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = item.title.ifBlank { "Untitled" },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                if (item.favorite) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = "Starred",
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
-            IconButton(
-                onClick = onCopy,
-                enabled = item.password.isNotEmpty(),
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.ContentCopy,
-                    contentDescription = "Copy the password for ${item.title}",
-                    modifier = Modifier.size(19.dp),
-                    tint = if (item.password.isEmpty()) {
-                        MaterialTheme.colorScheme.outline
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = if (showCategory) {
+                    "${item.subtitle} · ${item.category.label}"
+                } else {
+                    item.subtitle
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(
+            onClick = onCopy,
+            enabled = item.password.isNotEmpty(),
+            modifier = Modifier.size(48.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ContentCopy,
+                contentDescription = "Copy the password for ${item.title}",
+                modifier = Modifier.size(19.dp),
+                tint = if (item.password.isEmpty()) {
+                    MaterialTheme.colorScheme.outline
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
         }
     }
 }
